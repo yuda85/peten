@@ -7,7 +7,7 @@ Angular 22 + Supabase. RTL, dark mode, deploys to GitHub Pages.
 ## One-time setup
 
 1. **Supabase** – create a free project at https://supabase.com.
-   - SQL Editor → run `supabase/schema.sql`, then `supabase/002_admin_email.sql`, then `supabase/003_platoon_gear.sql`.
+   - SQL Editor → run `supabase/schema.sql`, then `supabase/002_admin_email.sql`, then `supabase/003_platoon_gear.sql`, then `supabase/004_equipment_list.sql`.
    - Set the admin email (kept out of git):
      `insert into public.app_settings(key, value) values ('admin_email', 'you@example.com') on conflict (key) do update set value = excluded.value;`
    - Authentication → Providers → Email: enabled. (Optional: turn off "Confirm email" for faster sign-up.)

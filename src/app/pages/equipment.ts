@@ -55,7 +55,7 @@ const emptyGear = () => ({ name: '', category: 'כללי', quantity: 1, serial: 
               <table>
                 <thead><tr><th>פריט</th><th>קטגוריה</th><th>נדרש</th><th>חתום</th><th>מס' צ' / סריאלי</th><th>הערות</th><th></th></tr></thead>
                 <tbody>
-                  @for (it of items(); track it.id) {
+                  @for (it of soldierItems(s.id); track it.id) {
                     @let sg = signing(s.id, it.id);
                     @let qty = sg?.quantity ?? 0;
                     <tr>
@@ -89,12 +89,30 @@ const emptyGear = () => ({ name: '', category: 'כללי', quantity: 1, serial: 
                         } @else if (qty > 0) {
                           <span class="badge ok" [title]="'נחתם ' + fmtD(sg!.signed_at)">✓</span>
                         }
+                        @if (!it.is_basic && auth.canEdit()) {
+                          <button class="btn sm ghost danger" title="הסר מהחייל" (click)="setQty(s.id, it, 0)">✕</button>
+                        }
                       </td>
                     </tr>
                   }
                 </tbody>
               </table>
             </div>
+
+            @if (auth.canEdit()) {
+              <div class="card row" style="margin-top:12px">
+                <b class="small">+ ציוד נוסף</b>
+                <input class="grow" style="flex:2 1 160px" list="extra-items" [(ngModel)]="extra.name"
+                  placeholder="שם פריט (קיים או חדש)" />
+                <datalist id="extra-items">
+                  @for (it of extraOptions(s.id); track it.id) { <option [value]="it.name"></option> }
+                </datalist>
+                <input type="number" min="1" style="width:70px" [(ngModel)]="extra.quantity" title="כמות" />
+                <input style="flex:1 1 110px" dir="ltr" [(ngModel)]="extra.serial" placeholder="מס' צ' / סריאלי" />
+                <input style="flex:1 1 120px" [(ngModel)]="extra.notes" placeholder="הערות" />
+                <button class="btn primary" (click)="addExtra(s.id)">הוסף לחייל</button>
+              </div>
+            }
 
             @if (gearOf(s.id).length) {
               <h3 style="margin-top:16px">ציוד מחלקתי שחתום עליו</h3>
@@ -259,7 +277,8 @@ const emptyGear = () => ({ name: '', category: 'כללי', quantity: 1, serial: 
         <!-- ================= Catalog ================= -->
         @case ('catalog') {
           <p class="muted small">
-            "ציוד בסיס" = מה שכל חייל צריך. פריט שאינו בסיס מופיע רק אצל מי שחתום עליו.
+            "ציוד בסיס" = מה שכל חייל צריך. פריט שאינו בסיס (ציוד נוסף) מופיע רק אצל מי שחתום עליו –
+            מוסיפים אותו לחייל מ"לפי חייל" ← "+ ציוד נוסף".
           </p>
           @if (auth.canEdit()) {
             <div class="card row" style="margin-bottom:12px">
@@ -323,6 +342,50 @@ export class EquipmentPage implements OnInit {
   signings = signal<Signing[]>([]);
   selectedId = signal<string | null>(null);
   newItem = { name: '', category: 'כללי', required_qty: 1, is_basic: true };
+
+  // ---------- Extra (non-basic) gear per soldier ----------
+  extra = { name: '', quantity: 1, serial: '', notes: '' };
+
+  /** Basic kit + any extra item this soldier is signed on. */
+  soldierItems = (soldierId: string) =>
+    this.items().filter((it) => it.is_basic || (this.signing(soldierId, it.id)?.quantity ?? 0) > 0);
+
+  /** Catalog extras the soldier does not have yet (autocomplete). */
+  extraOptions = (soldierId: string) =>
+    this.items().filter((it) => !it.is_basic && !this.signing(soldierId, it.id));
+
+  async addExtra(soldierId: string) {
+    const name = this.extra.name.trim();
+    if (!name) return;
+    const qty = this.clampQty(this.extra.quantity) || 1;
+    let item = this.items().find((i) => i.name.trim() === name);
+    if (!item) {
+      const sort = Math.max(0, ...this.items().map((i) => i.sort)) + 1;
+      const d = await this.db.run(
+        this.db.sb
+          .from('equipment_items')
+          .insert({ name, category: 'נוסף', is_basic: false, required_qty: 1, sort })
+          .select()
+          .single(),
+      );
+      if (!d) return;
+      item = d as EquipmentItem;
+      this.items.update((l) => [...l, item!]);
+    }
+    const existing = this.signing(soldierId, item.id);
+    const row = { quantity: qty, serial: this.extra.serial.trim(), notes: this.extra.notes.trim() };
+    if (existing) {
+      await this.patch(existing, row);
+    } else {
+      const d = await this.db.run(
+        this.db.sb.from('signings').insert({ soldier_id: soldierId, item_id: item.id, ...row }).select().single(),
+      );
+      if (!d) return;
+      this.signings.update((l) => [...l, d as Signing]);
+    }
+    this.db.toast.ok(`${name} נוסף`);
+    this.extra = { name: '', quantity: 1, serial: '', notes: '' };
+  }
 
   // ---------- Platoon gear ----------
   gear = signal<PlatoonGear[]>([]);
