@@ -1,59 +1,42 @@
-# Peten
+# פת"ן – ניהול מחלקה
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 22.3.0.
+Angular 22 + Supabase. RTL, dark mode, deploys to GitHub Pages.
 
-## Development server
+**Modules:** שבצ"ק (drag & drop, WhatsApp share) · החתמות ציוד (basic kit, missing report) · צהוב בעיניים (platoon equipment) · חיילים (bulk import) · ניהול משתמשים (invite links, admin approval).
 
-To start a local development server, run:
+## One-time setup
 
-```bash
-ng serve
+1. **Supabase** – create a free project at https://supabase.com.
+   - SQL Editor → paste all of `supabase/schema.sql` → Run.
+   - Authentication → Providers → Email: enabled. (Optional: turn off "Confirm email" for faster sign-up.)
+   - Authentication → URL Configuration → Site URL: `https://yuda85.github.io/peten/` (add `http://localhost:4200` to Redirect URLs for local dev).
+   - Project Settings → API: copy **Project URL** + **anon public** key into `src/app/config.ts`.
+   - Never commit the database password or the `service_role` key.
+2. **GitHub Pages** – repo Settings → Pages → Source: **GitHub Actions**.
+3. Open the site. First user to register on the login screen becomes **admin**. Everyone else needs an invite link (ניהול → קישורי הזמנה) and admin approval.
+
+## Roles
+
+| Role | Can |
+|------|-----|
+| אדמין | everything + invites, approve/block users, change roles |
+| מפקד | edit שבצ"ק, החתמות, צהוב בעיניים, חיילים |
+| חייל | view only |
+
+Enforced server-side by Postgres Row Level Security.
+
+## Local dev
+
+```
+npm install
+npm start          # http://localhost:4200
+npm run build
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
+## Deploy
 
-## Code scaffolding
+Push to `main` → GitHub Actions builds and publishes to Pages (`.github/workflows/deploy.yml`).
 
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
+## Import soldiers
 
-```bash
-ng generate component component-name
-```
-
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+חיילים → ייבוא רשימה. One line per soldier: `שם מלא, מספר אישי, טלפון, תפקיד` (phone/role optional; paste from Excel works). Existing personal numbers get updated.
