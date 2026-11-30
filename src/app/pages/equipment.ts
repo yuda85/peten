@@ -249,7 +249,9 @@ const emptyGear = () => ({ name: '', category: 'כללי', quantity: 1, serial: 
                       <td>
                         <select [ngModel]="g.signer_id" (ngModelChange)="patchGear(g, { signer_id: $event, signed_at: nowIso() })">
                           <option [ngValue]="null">—</option>
-                          @for (s of activeSoldiers(); track s.id) { <option [ngValue]="s.id">{{ s.full_name }}</option> }
+                          @for (s of signerOptions(g); track s.id) {
+                            <option [ngValue]="s.id">{{ s.full_name }}{{ s.active ? '' : ' (לא פעיל)' }}</option>
+                          }
                         </select>
                       </td>
                       <td><input [ngModel]="g.notes" (change)="patchGear(g, { notes: $any($event.target).value })" /></td>
@@ -396,6 +398,9 @@ export class EquipmentPage implements OnInit {
 
   private soldierById = computed(() => new Map(this.soldiers().map((s) => [s.id, s])));
   signerName = (g: PlatoonGear) => (g.signer_id ? this.soldierById().get(g.signer_id)?.full_name ?? '' : '');
+  /** Active soldiers, plus the current signer even if no longer active (so the select doesn't blank out). */
+  signerOptions = (g: PlatoonGear) =>
+    this.soldiers().filter((s) => s.active || s.id === g.signer_id);
   gearOf = (soldierId: string) => this.gear().filter((g) => g.signer_id === soldierId);
   gearSigners = computed(() => {
     const ids = new Set(this.gear().map((g) => g.signer_id).filter((x): x is string => !!x));

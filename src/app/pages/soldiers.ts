@@ -81,7 +81,7 @@ export function parseSoldierLines(text: string): Draft[] {
             <label class="field"><span>תפקיד</span><input [(ngModel)]="d.position" /></label>
           </div>
           <label class="field"><span>הערות</span><input [(ngModel)]="d.notes" /></label>
-          <label class="row"><input type="checkbox" [(ngModel)]="d.active" /> פעיל</label>
+          <label class="row"><input type="checkbox" [(ngModel)]="d.active" /> במילואים כרגע (פעיל) – לא פעיל לא יופיע בשבצ"ק ובהחתמות</label>
           <div class="row">
             <button class="btn primary" (click)="save(d)" [disabled]="busy()">שמור</button>
             <button class="btn ghost" (click)="draft.set(null)">ביטול</button>
@@ -90,25 +90,41 @@ export function parseSoldierLines(text: string): Draft[] {
         </div>
       }
 
+      <div class="tabs">
+        <button [class.active]="show() === 'active'" (click)="show.set('active')">במילואים ({{ activeCount() }})</button>
+        <button [class.active]="show() === 'inactive'" (click)="show.set('inactive')">לא פעילים ({{ soldiers().length - activeCount() }})</button>
+        <button [class.active]="show() === 'all'" (click)="show.set('all')">כולם ({{ soldiers().length }})</button>
+      </div>
+
       <input class="search" [ngModel]="q()" (ngModelChange)="q.set($event)" placeholder="חיפוש לפי שם / מ״א / תפקיד" />
 
       <div class="table-wrap" style="margin-top:10px">
         <table>
-          <thead><tr><th>#</th><th>שם מלא</th><th>מספר אישי</th><th>תפקיד</th><th>טלפון</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>שם מלא</th><th>מספר אישי</th><th>תפקיד</th><th>טלפון</th><th>במילואים</th><th></th></tr></thead>
           <tbody>
             @for (s of filtered(); track s.id; let i = $index) {
-              <tr [style.opacity]="s.active ? 1 : 0.5">
+              <tr [style.opacity]="s.active ? 1 : 0.55">
                 <td class="muted">{{ i + 1 }}</td>
-                <td>{{ s.full_name }} @if (!s.active) { <span class="badge">לא פעיל</span> }</td>
+                <td>{{ s.full_name }}</td>
                 <td class="num">{{ s.personal_number }}</td>
                 <td>{{ s.position }}</td>
                 <td class="num">
                   @if (s.phone) { <a [href]="'tel:' + s.phone">{{ s.phone }}</a> }
                 </td>
+                <td>
+                  @if (auth.canEdit()) {
+                    <button class="btn sm" [class.primary]="s.active" (click)="toggleActive(s)"
+                      [title]="s.active ? 'לחץ להוצאה מהמילואים' : 'לחץ להחזרה למילואים'">
+                      {{ s.active ? 'פעיל' : 'לא פעיל' }}
+                    </button>
+                  } @else {
+                    <span class="badge" [class.ok]="s.active">{{ s.active ? 'פעיל' : 'לא פעיל' }}</span>
+                  }
+                </td>
                 <td>@if (auth.canEdit()) { <button class="btn sm ghost" (click)="edit(s)">עריכה</button> }</td>
               </tr>
             } @empty {
-              <tr><td colspan="6" class="empty">אין חיילים עדיין{{ auth.canEdit() ? ' – לחץ "ייבוא רשימה"' : '' }}</td></tr>
+              <tr><td colspan="7" class="empty">אין חיילים עדיין{{ auth.canEdit() ? ' – לחץ "ייבוא רשימה"' : '' }}</td></tr>
             }
           </tbody>
         </table>
@@ -127,10 +143,12 @@ export class SoldiersPage implements OnInit {
   busy = signal(false);
   importText = '';
 
+  show = signal<'active' | 'inactive' | 'all'>('active');
   activeCount = computed(() => this.soldiers().filter((s) => s.active).length);
   filtered = computed(() => {
     const q = this.q().trim();
-    const list = this.soldiers();
+    const show = this.show();
+    const list = this.soldiers().filter((s) => show === 'all' || s.active === (show === 'active'));
     if (!q) return list;
     return list.filter((s) =>
       [s.full_name, s.personal_number, s.position].some((f) => f.includes(q)),
@@ -170,6 +188,15 @@ export class SoldiersPage implements OnInit {
     }
   }
 
+  async toggleActive(s: Soldier) {
+    const active = !s.active;
+    const ok = await this.db.run(
+      this.db.sb.from('soldiers').update({ active }).eq('id', s.id).select(),
+      active ? `${s.full_name} חזר למילואים` : `${s.full_name} סומן לא פעיל`,
+    );
+    if (ok) this.soldiers.update((l) => l.map((x) => (x.id === s.id ? { ...x, active } : x)));
+  }
+
   async remove(d: Draft) {
     if (!d.id || !confirm(`למחוק את ${d.full_name}? גם ההחתמות שלו יימחקו.`)) return;
     const ok = await this.db.run(this.db.sb.from('soldiers').delete().eq('id', d.id).select(), 'נמחק');
@@ -180,7 +207,8 @@ export class SoldiersPage implements OnInit {
   }
 
   async doImport() {
-    const rows = this.preview();
+    // Don't send `active`: re-importing must not flip a soldier back to active (DB default is true for new rows).
+    const rows = this.preview().map(({ active: _a, ...r }) => r);
     if (!rows.length) {
       this.db.toast.error('לא זוהו שורות תקינות');
       return;
