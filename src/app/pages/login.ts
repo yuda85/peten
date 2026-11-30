@@ -14,7 +14,7 @@ import { SupabaseService } from '../core/supabase.service';
 
       @if (firstRun()) {
         <p class="info">
-          אין עדיין משתמשים במערכת. המשתמש הראשון שנרשם יהיה האדמין הראשי.
+          רישום אדמין ראשי – רק עם המייל שהוגדר כאדמין. כל השאר נכנסים עם קישור הזמנה.
         </p>
         <label class="field"><span>שם מלא</span>
           <input name="fn" [(ngModel)]="fullName" required autocomplete="name" />
@@ -38,9 +38,13 @@ import { SupabaseService } from '../core/supabase.service';
       <button class="btn primary" type="submit" [disabled]="busy()">
         {{ firstRun() ? 'יצירת אדמין' : 'כניסה' }}
       </button>
-      <p class="muted small" style="text-align:center;margin:0">
-        אין לך משתמש? בקש מהאדמין קישור הזמנה.
-      </p>
+      @if (firstRun()) {
+        <button class="btn ghost sm" type="button" (click)="firstRun.set(false)">יש לי כבר משתמש – כניסה</button>
+      } @else {
+        <p class="muted small" style="text-align:center;margin:0">
+          אין לך משתמש? בקש מהאדמין קישור הזמנה.
+        </p>
+      }
     </form>
   `,
   styleUrl: './auth-card.scss',
@@ -60,9 +64,9 @@ export class LoginPage {
   firstRun = signal(false);
 
   constructor() {
-    // First run = no users yet -> show "create admin" form instead of login.
+    // Configured admin not registered yet -> show "create admin" form instead of login.
     void this.sb
-      .rpc('has_any_user')
+      .rpc('admin_registered')
       .then(({ data, error }) => this.firstRun.set(!error && data === false));
   }
 

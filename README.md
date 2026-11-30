@@ -7,13 +7,15 @@ Angular 22 + Supabase. RTL, dark mode, deploys to GitHub Pages.
 ## One-time setup
 
 1. **Supabase** – create a free project at https://supabase.com.
-   - SQL Editor → paste all of `supabase/schema.sql` → Run.
+   - SQL Editor → run `supabase/schema.sql`, then `supabase/002_admin_email.sql`.
+   - Set the admin email (kept out of git):
+     `insert into public.app_settings(key, value) values ('admin_email', 'you@example.com') on conflict (key) do update set value = excluded.value;`
    - Authentication → Providers → Email: enabled. (Optional: turn off "Confirm email" for faster sign-up.)
    - Authentication → URL Configuration → Site URL: `https://yuda85.github.io/peten/` (add `http://localhost:4200` to Redirect URLs for local dev).
    - Project Settings → API: copy **Project URL** + **anon public** key into `src/app/config.ts`.
    - Never commit the database password or the `service_role` key.
 2. **GitHub Pages** – repo Settings → Pages → Source: **GitHub Actions**.
-3. Open the site. First user to register on the login screen becomes **admin**. Everyone else needs an invite link (ניהול → קישורי הזמנה) and admin approval.
+3. Open the site and register with the admin email on the login screen – that account becomes **admin**. Everyone else needs an invite link (ניהול → קישורי הזמנה) and admin approval.
 
 ## Roles
 
