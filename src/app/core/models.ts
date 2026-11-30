@@ -84,6 +84,19 @@ export interface Signing {
   signed_at: string;
 }
 
+/** ציוד מחלקתי – signed by a commander, belongs to the whole platoon. */
+export interface PlatoonGear {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  serial: string;
+  signer_id: string | null;
+  notes: string;
+  signed_at: string;
+  sort: number;
+}
+
 export type PlatoonStatus = 'ok' | 'missing' | 'faulty';
 
 export interface PlatoonItem {

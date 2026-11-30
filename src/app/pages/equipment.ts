@@ -2,10 +2,12 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { useDb } from '../core/db';
 import { AuthService } from '../core/auth.service';
-import { EquipmentItem, Signing, Soldier } from '../core/models';
+import { EquipmentItem, PlatoonGear, Signing, Soldier } from '../core/models';
 import { copyText, formatDate, openWhatsapp } from '../core/share';
 
-type Tab = 'soldier' | 'matrix' | 'missing' | 'catalog';
+type Tab = 'soldier' | 'matrix' | 'missing' | 'gear' | 'catalog';
+
+const emptyGear = () => ({ name: '', category: 'כללי', quantity: 1, serial: '', signer_id: null as string | null, notes: '' });
 
 @Component({
   selector: 'app-equipment',
@@ -20,6 +22,7 @@ type Tab = 'soldier' | 'matrix' | 'missing' | 'catalog';
         <button [class.active]="tab() === 'missing'" (click)="tab.set('missing')">
           חוסרים @if (totalMissing()) { <span class="badge bad">{{ totalMissing() }}</span> }
         </button>
+        <button [class.active]="tab() === 'gear'" (click)="tab.set('gear')">ציוד מחלקתי</button>
         <button [class.active]="tab() === 'catalog'" (click)="tab.set('catalog')">רשימת ציוד</button>
       </div>
 
@@ -92,6 +95,15 @@ type Tab = 'soldier' | 'matrix' | 'missing' | 'catalog';
                 </tbody>
               </table>
             </div>
+
+            @if (gearOf(s.id).length) {
+              <h3 style="margin-top:16px">ציוד מחלקתי שחתום עליו</h3>
+              <div class="row">
+                @for (g of gearOf(s.id); track g.id) {
+                  <span class="badge">{{ g.name }}{{ g.quantity > 1 ? ' ×' + g.quantity : '' }}{{ g.serial ? ' (' + g.serial + ')' : '' }}</span>
+                }
+              </div>
+            }
           } @else {
             <div class="empty card">בחר חייל כדי לראות על מה הוא חתום ומה חסר לו</div>
           }
@@ -173,6 +185,77 @@ type Tab = 'soldier' | 'matrix' | 'missing' | 'catalog';
           </div>
         }
 
+        <!-- ================= Platoon gear ================= -->
+        @case ('gear') {
+          <p class="muted small">
+            ציוד של כל המחלקה שמפקד חתום עליו בפועל. לא נכנס לחוסרים של החיילים.
+          </p>
+          @if (auth.canEdit()) {
+            <div class="card row" style="margin-bottom:12px">
+              <input class="grow" style="flex:2 1 160px" [(ngModel)]="newGear.name" placeholder="שם פריט" />
+              <input style="flex:1 1 100px" [(ngModel)]="newGear.category" placeholder="קטגוריה" />
+              <input type="number" min="1" style="width:70px" [(ngModel)]="newGear.quantity" title="כמות" />
+              <input style="flex:1 1 110px" [(ngModel)]="newGear.serial" placeholder="מס' צ' / סריאלי" dir="ltr" />
+              <select style="flex:1 1 150px" [(ngModel)]="newGear.signer_id">
+                <option [ngValue]="null">חותם —</option>
+                @for (s of activeSoldiers(); track s.id) { <option [ngValue]="s.id">{{ s.full_name }}</option> }
+              </select>
+              <button class="btn primary" (click)="addGear()">הוסף</button>
+            </div>
+          }
+
+          <div class="row" style="margin-bottom:10px">
+            <select style="max-width:220px" [ngModel]="gearFilter()" (ngModelChange)="gearFilter.set($event)">
+              <option value="">כל החותמים</option>
+              <option value="none">ללא חותם</option>
+              @for (s of gearSigners(); track s.id) { <option [value]="s.id">{{ s.full_name }}</option> }
+            </select>
+            <span class="muted small">{{ filteredGear().length }} פריטים</span>
+            <span class="grow"></span>
+            <button class="btn sm" (click)="copyGear()">העתק</button>
+            <button class="btn sm wa" (click)="shareGear()">וואטסאפ</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>פריט</th><th>קטגוריה</th><th>כמות</th><th>מס' צ' / סריאלי</th><th>חותם</th><th>הערות</th><th>נחתם</th><th></th></tr></thead>
+              <tbody>
+                @for (g of filteredGear(); track g.id) {
+                  <tr>
+                    @if (auth.canEdit()) {
+                      <td><input [ngModel]="g.name" (change)="patchGear(g, { name: $any($event.target).value })" /></td>
+                      <td><input style="width:110px" [ngModel]="g.category" (change)="patchGear(g, { category: $any($event.target).value })" /></td>
+                      <td><input type="number" min="0" style="width:64px" [ngModel]="g.quantity"
+                        (change)="patchGear(g, { quantity: clampQty($any($event.target).valueAsNumber) })" /></td>
+                      <td><input style="width:120px" dir="ltr" [ngModel]="g.serial" (change)="patchGear(g, { serial: $any($event.target).value })" /></td>
+                      <td>
+                        <select [ngModel]="g.signer_id" (ngModelChange)="patchGear(g, { signer_id: $event, signed_at: nowIso() })">
+                          <option [ngValue]="null">—</option>
+                          @for (s of activeSoldiers(); track s.id) { <option [ngValue]="s.id">{{ s.full_name }}</option> }
+                        </select>
+                      </td>
+                      <td><input [ngModel]="g.notes" (change)="patchGear(g, { notes: $any($event.target).value })" /></td>
+                      <td class="muted small num">{{ fmtD(g.signed_at) }}</td>
+                      <td><button class="btn sm ghost danger" (click)="deleteGear(g)">מחק</button></td>
+                    } @else {
+                      <td>{{ g.name }}</td>
+                      <td class="muted small">{{ g.category }}</td>
+                      <td class="num">{{ g.quantity }}</td>
+                      <td class="num">{{ g.serial }}</td>
+                      <td>@if (signerName(g)) { {{ signerName(g) }} } @else { <span class="badge warn">אין חותם</span> }</td>
+                      <td>{{ g.notes }}</td>
+                      <td class="muted small num">{{ fmtD(g.signed_at) }}</td>
+                      <td></td>
+                    }
+                  </tr>
+                } @empty {
+                  <tr><td colspan="8" class="empty">אין ציוד מחלקתי{{ auth.canEdit() ? ' – הוסף למעלה' : '' }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+
         <!-- ================= Catalog ================= -->
         @case ('catalog') {
           <p class="muted small">
@@ -216,8 +299,11 @@ type Tab = 'soldier' | 'matrix' | 'missing' | 'catalog';
     </div>
   `,
   styles: `
-    .matrix th.vert { height: 130px; vertical-align: bottom; padding: 6px 4px; }
-    .matrix th.vert span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+    .matrix th.vert {
+      vertical-align: bottom; text-align: center; padding: 6px 4px;
+      min-width: 64px; max-width: 92px; white-space: normal; line-height: 1.25;
+      font-size: 12px; font-weight: 600;
+    }
     .matrix td.cell { text-align: center; font-weight: 700; min-width: 34px; padding: 6px 2px; }
     .matrix td.have { background: var(--ok-bg); color: var(--ok); }
     .matrix td.miss { background: var(--bad-bg); color: var(--bad); }
@@ -237,6 +323,28 @@ export class EquipmentPage implements OnInit {
   signings = signal<Signing[]>([]);
   selectedId = signal<string | null>(null);
   newItem = { name: '', category: 'כללי', required_qty: 1, is_basic: true };
+
+  // ---------- Platoon gear ----------
+  gear = signal<PlatoonGear[]>([]);
+  gearFilter = signal<string>('');
+  newGear = emptyGear();
+  nowIso = () => new Date().toISOString();
+  clampQty = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0);
+
+  private soldierById = computed(() => new Map(this.soldiers().map((s) => [s.id, s])));
+  signerName = (g: PlatoonGear) => (g.signer_id ? this.soldierById().get(g.signer_id)?.full_name ?? '' : '');
+  gearOf = (soldierId: string) => this.gear().filter((g) => g.signer_id === soldierId);
+  gearSigners = computed(() => {
+    const ids = new Set(this.gear().map((g) => g.signer_id).filter((x): x is string => !!x));
+    return this.soldiers().filter((s) => ids.has(s.id));
+  });
+  filteredGear = computed(() => {
+    const f = this.gearFilter();
+    const list = this.gear();
+    if (!f) return list;
+    if (f === 'none') return list.filter((g) => !g.signer_id);
+    return list.filter((g) => g.signer_id === f);
+  });
 
   activeSoldiers = computed(() => this.soldiers().filter((s) => s.active));
   basicItems = computed(() => this.items().filter((i) => i.is_basic));
@@ -289,6 +397,61 @@ export class EquipmentPage implements OnInit {
     if (s) this.soldiers.set(s as Soldier[]);
     if (i) this.items.set(i as EquipmentItem[]);
     if (g) this.signings.set(g as Signing[]);
+    // Separate request: keep the page working even if migration 003 was not run yet.
+    const pg = await this.db.sb.from('platoon_gear').select('*').order('sort').order('name');
+    if (!pg.error) this.gear.set(pg.data as PlatoonGear[]);
+  }
+
+  async addGear() {
+    const name = this.newGear.name.trim();
+    if (!name) return;
+    const sort = Math.max(0, ...this.gear().map((g) => g.sort)) + 1;
+    const d = await this.db.run(
+      this.db.sb
+        .from('platoon_gear')
+        .insert({ ...this.newGear, name, quantity: this.clampQty(this.newGear.quantity) || 1, sort })
+        .select()
+        .single(),
+      'נוסף',
+    );
+    if (d) {
+      this.gear.update((l) => [...l, d as PlatoonGear]);
+      this.newGear = { ...emptyGear(), category: this.newGear.category, signer_id: this.newGear.signer_id };
+    }
+  }
+
+  async patchGear(g: PlatoonGear, changes: Partial<PlatoonGear>) {
+    const ok = await this.db.run(this.db.sb.from('platoon_gear').update(changes).eq('id', g.id).select());
+    if (ok) this.gear.update((l) => l.map((x) => (x.id === g.id ? { ...x, ...changes } : x)));
+  }
+
+  async deleteGear(g: PlatoonGear) {
+    if (!confirm(`למחוק את "${g.name}"?`)) return;
+    const ok = await this.db.run(this.db.sb.from('platoon_gear').delete().eq('id', g.id).select());
+    if (ok) this.gear.update((l) => l.filter((x) => x.id !== g.id));
+  }
+
+  private gearText() {
+    const lines = [`*ציוד מחלקתי – ${formatDate(new Date().toISOString())}*`];
+    const groups = new Map<string, PlatoonGear[]>();
+    for (const g of this.filteredGear()) {
+      const k = this.signerName(g) || 'ללא חותם';
+      groups.set(k, [...(groups.get(k) ?? []), g]);
+    }
+    for (const [signer, list] of groups) {
+      const s = list[0].signer_id ? this.soldierById().get(list[0].signer_id) : undefined;
+      lines.push('', `👤 *${signer}*${s ? ' – ' + s.personal_number : ''}`);
+      for (const g of list)
+        lines.push(`• ${g.name}${g.quantity > 1 ? ' ×' + g.quantity : ''}${g.serial ? ' (' + g.serial + ')' : ''}${g.notes ? ' – ' + g.notes : ''}`);
+    }
+    if (!groups.size) lines.push('', 'אין פריטים');
+    return lines.join('\n');
+  }
+  async copyGear() {
+    if (await copyText(this.gearText())) this.db.toast.ok('הועתק');
+  }
+  shareGear() {
+    openWhatsapp(this.gearText());
   }
 
   signing(soldierId: string, itemId: string) {
@@ -389,6 +552,11 @@ export class EquipmentPage implements OnInit {
       const mark = it.is_basic && q < it.required_qty ? '❌' : '✅';
       const sg = this.signing(s.id, it.id);
       lines.push(`${mark} ${it.name}: ${q}${it.is_basic ? '/' + it.required_qty : ''}${sg?.serial ? ' (' + sg.serial + ')' : ''}`);
+    }
+    const gear = this.gearOf(s.id);
+    if (gear.length) {
+      lines.push('', '*ציוד מחלקתי:*');
+      for (const g of gear) lines.push(`• ${g.name}${g.quantity > 1 ? ' ×' + g.quantity : ''}${g.serial ? ' (' + g.serial + ')' : ''}`);
     }
     return lines.join('\n');
   }

@@ -24,9 +24,13 @@ export function parseSoldierLines(text: string): Draft[] {
     let parts = line.split(/\t|,|;/).map((s) => s.trim());
     if (parts.length < 2) {
       // "ישראל ישראלי 1234567" – take the first long digit run as the personal number
+      // Headers like "כלי צ-155 | 11 יושבים" or "סה"כ 14 אנשים" have no 5+ digit run and are skipped.
       const m = line.match(/^(.*?)\s*[-–]?\s*(\d{5,9})\s*(.*)$/);
       if (!m) continue;
-      parts = [m[1].trim(), m[2], m[3].trim()];
+      const before = m[1].trim().replace(/^[•*\-–\d.)\s]+/, '');
+      const after = m[3].trim();
+      // "1234567 ישראל ישראלי" (number first, as in a shabtzak paste) vs "ישראל ישראלי 1234567 [טלפון]"
+      parts = before ? [before, m[2], after] : [after, m[2]];
     }
     // allow "number, name" order too
     if (/^\d+$/.test(parts[0]) && !/^\d+$/.test(parts[1])) [parts[0], parts[1]] = [parts[1], parts[0]];
@@ -57,7 +61,7 @@ export function parseSoldierLines(text: string): Draft[] {
           <h2>ייבוא חיילים</h2>
           <p class="muted small" style="margin:0">
             שורה לכל חייל: <b>שם מלא, מספר אישי, טלפון, תפקיד</b> (טלפון ותפקיד לא חובה).
-            אפשר להדביק ישר מאקסל. מספר אישי קיים יעודכן.
+            אפשר להדביק ישר מאקסל, או שבצ"ק מוואטסאפ (שורות "מספר אישי שם"). מספר אישי קיים יעודכן.
           </p>
           <textarea [(ngModel)]="importText" rows="8" placeholder="ישראל ישראלי, 1234567, 0501234567, נהג"></textarea>
           <div class="row">
