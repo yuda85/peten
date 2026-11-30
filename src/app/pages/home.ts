@@ -13,6 +13,10 @@ import { formatDate } from '../core/share';
       <h1>שלום {{ auth.profile()?.full_name }}</h1>
 
       <div class="grid">
+        <a class="card tile" routerLink="/my-gear">
+          <span class="muted">הציוד שלי</span>
+          <b class="sm">עדכן על מה אני חתום ←</b>
+        </a>
         <a class="card tile" routerLink="/soldiers">
           <span class="muted">חיילים פעילים</span>
           <b>{{ soldiers() }}</b>

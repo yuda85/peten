@@ -162,6 +162,7 @@ export class Shell {
   nav = computed<NavItem[]>(() => {
     const items: NavItem[] = [
       { path: '/', label: 'ראשי', icon: '⌂', exact: true },
+      { path: '/my-gear', label: 'הציוד שלי', icon: '🪖' },
       { path: '/shabtzak', label: 'שבצ"ק', icon: '🚙' },
       { path: '/equipment', label: 'החתמות', icon: '🎒' },
       { path: '/platoon', label: 'צהוב בעיניים', icon: '👁' },
