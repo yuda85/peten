@@ -50,3 +50,7 @@ Thumbs.db
 .claude/proven-config.json
 .claude/.proven-config-version
 
+
+# Supabase values (local only)
+src/app/config.values.ts
+

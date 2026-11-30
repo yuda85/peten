@@ -229,6 +229,11 @@ begin
   end loop;
 end $$;
 
+-- Table privileges (RLS above still filters rows). Anonymous users get nothing.
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+revoke all on all tables in schema public from anon;
+
 -- ---------------------------------------------------------------------
 -- Seed data (only inserted when tables are empty)
 -- ---------------------------------------------------------------------

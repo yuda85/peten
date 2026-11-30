@@ -24,6 +24,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Write Supabase config from secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          test -n "$SUPABASE_URL" && test -n "$SUPABASE_KEY" || { echo "Missing repo secrets SUPABASE_URL / SUPABASE_PUBLISHABLE_KEY"; exit 1; }
+          printf "export const SUPABASE_URL = '%s';\nexport const SUPABASE_ANON_KEY = '%s';\n" "$SUPABASE_URL" "$SUPABASE_KEY" > src/app/config.values.ts
       - name: Build
         run: npx ng build --base-href "/${{ github.event.repository.name }}/"
       - name: SPA fallback + no Jekyll
